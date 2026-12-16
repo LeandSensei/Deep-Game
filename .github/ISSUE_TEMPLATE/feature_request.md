@@ -1,6 +1,6 @@
 ---
 name: Feature Request
-about: Suggest a new party game mode, referee rule, or accessibility improvement
+about: Suggest a new Deep Game mode, referee rule, or accessibility improvement
 title: "[FEATURE] "
 labels: enhancement
 ---

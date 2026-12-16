@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report a crash, referee false-positive, or UI issue in Picoboom
+about: Report a crash, referee false-positive, or UI issue in Deep Game
 title: "[BUG] "
 labels: bug
 ---

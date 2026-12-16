@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="docs/assets/picoboom-logo.png" alt="Picoboom Party Suite Logo" width="220" />
+<img src="docs/assets/deep-game-logo.png" alt="Deep Game Logo" width="220" />
 
-# Picoboom Party Suite
+# Deep Game
 
 **Offline-first 20-mode Android party game suite with on-device ML Kit vision, sensor referees, and zero-internet multiplayer.**
 
-[![Platform](https://img.shields.io/badge/Platform-Android%20(API%2024%2B)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/LeandSensei/Picoboom-Party-Suite)
-[![Stack](https://img.shields.io/badge/Stack-Kotlin%20%26%20Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/LeandSensei/Picoboom-Party-Suite)
-[![Offline AI](https://img.shields.io/badge/Offline%20AI-ML%20Kit%20Vision%20%26%20Sensors-FF0055?style=for-the-badge)](https://github.com/LeandSensei/Picoboom-Party-Suite)
-[![Latest Release](https://img.shields.io/github/v/release/LeandSensei/Picoboom-Party-Suite?style=for-the-badge&label=Latest%20APK&color=FFD200)](https://github.com/LeandSensei/Picoboom-Party-Suite/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Android%20(API%2024%2B)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/LeandSensei/Deep-Game)
+[![Stack](https://img.shields.io/badge/Stack-Kotlin%20%26%20Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/LeandSensei/Deep-Game)
+[![Offline AI](https://img.shields.io/badge/Offline%20AI-ML%20Kit%20Vision%20%26%20Sensors-FF0055?style=for-the-badge)](https://github.com/LeandSensei/Deep-Game)
+[![Latest Release](https://img.shields.io/github/v/release/LeandSensei/Deep-Game?style=for-the-badge&label=Latest%20APK&color=FFD200)](https://github.com/LeandSensei/Deep-Game/releases/latest)
 
-> **⬇️ [Download Latest APK](https://github.com/LeandSensei/Picoboom-Party-Suite/releases/latest)** — Grab the ready-to-install Android APK directly from GitHub Releases (100% offline-ready, no cloud AI or internet required).
+> **⬇️ [Download Latest APK](https://github.com/LeandSensei/Deep-Game/releases/latest)** — Grab the ready-to-install Android APK directly from GitHub Releases (100% offline-ready, no cloud AI or internet required).
 
 </div>
 
@@ -85,8 +85,8 @@ All refereeing runs **100% on-device** with zero network calls:
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/LeandSensei/Picoboom-Party-Suite.git
-   cd Picoboom-Party-Suite
+   git clone https://github.com/LeandSensei/Deep-Game.git
+   cd Deep-Game
    ```
 2. Place your `google-services.json` in `app/google-services.json` (if using Firebase online rooms; offline modes build with the fallback config).
 3. Build the debug APK (requires JDK 17+ / Android Studio JBR):
@@ -100,4 +100,4 @@ All refereeing runs **100% on-device** with zero network calls:
 
 ## License & Contributing
 
-Bug reports and feature ideas are welcome via [GitHub Issues](https://github.com/LeandSensei/Picoboom-Party-Suite/issues). See [CHANGELOG.md](CHANGELOG.md) for release history.
+Bug reports and feature ideas are welcome via [GitHub Issues](https://github.com/LeandSensei/Deep-Game/issues). See [CHANGELOG.md](CHANGELOG.md) for release history.

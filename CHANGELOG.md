@@ -1,6 +1,10 @@
 # Changelog
 
-All notable changes to **Picoboom Party Suite** are documented in this file.
+All notable changes to **Deep Game** are documented in this file.
+
+## [v1.0.1] - 2026-12-16
+### Changed
+- Renamed repository, documentation, and release APK artifact naming to **Deep Game** (`Deep-Game-v1.0.1.apk`).
 
 ## [v1.0.0] - 2026-12-16
 ### Added
