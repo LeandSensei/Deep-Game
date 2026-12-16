@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Deep Game — Play Free in Browser or Download Android APK</title>
+  <meta name="description" content="Zero-login 20-mode party game suite. Play instantly on iPhone, iPad, Android, Windows, Mac, or Chromebook — offline pass-and-play or online room codes." />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Deep Game" />
+  <link rel="icon" type="image/png" href="assets/deep-game-logo.png" />
+  <link rel="apple-touch-icon" href="assets/deep-game-logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand-mini" href="#top">
+        <img src="assets/deep-game-logo.png" alt="Deep Game Logo" />
+        <span>Deep Game</span>
+      </a>
+      <div class="topbar-actions">
+        <button id="btn-sound" class="icon-pill-btn" type="button" aria-label="Toggle sound">
+          🔊 <span id="sound-label">SFX On</span>
+        </button>
+        <button id="btn-theme" class="icon-pill-btn" type="button" aria-label="Toggle dark or light theme">
+          🌙 <span id="theme-label">Dark</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="hero-grid">
+        <div>
+          <div class="hero-badge">⚡ 100% Free · Zero Login · 20 Party Modes</div>
+          <h1 class="hero-title">
+            Play <span class="accent">Deep Game</span> Anywhere!
+          </h1>
+          <p class="hero-sub">
+            No account, no email, no sign-up wall. Jump straight into 20 party games on iPhone, iPad, Windows, Mac, Chromebook, or Android—offline pass-and-play or live online rooms.
+          </p>
+          <div class="hero-cta-row">
+            <a href="#play-hub" id="btn-hero-play" class="btn-pico btn-lime">
+              🎮 Play in Browser Now
+            </a>
+            <a href="https://github.com/LeandSensei/Deep-Game/releases/latest" target="_blank" rel="noopener" class="btn-pico btn-gold">
+              ⬇️ Download Android APK (Latest)
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-logo-wrap">
+            <img src="assets/deep-game-logo.png" alt="Deep Game Mascot Logo" />
+          </div>
+          <!-- Picoboom Googly-Eyed SVG Mascot Pill -->
+          <div class="mascot-pill">
+            <svg width="26" height="22" viewBox="0 0 32 26" aria-hidden="true">
+              <circle cx="10" cy="13" r="8" fill="#FFF" stroke="#000" stroke-width="2.5" />
+              <circle cx="22" cy="13" r="8" fill="#FFF" stroke="#000" stroke-width="2.5" />
+              <circle cx="11.5" cy="13.5" r="3.5" fill="#000" />
+              <circle cx="23.5" cy="12" r="3.5" fill="#000" />
+            </svg>
+            <span>Cross-Platform Party Ready!</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Play Hub: Zero-Login Nickname + Offline / Online Room -->
+    <section id="play-hub" class="card">
+      <h2 class="section-heading">🚀 Instant Play Hub (Zero Login)</h2>
+      <p class="section-sub">
+        Pick a fun nickname and choose <strong>Offline Pass-and-Play</strong> (works with zero internet) or <strong>Online Room Codes</strong> (syncs with the Android app!).
+      </p>
+
+      <div class="launcher-grid">
+        <!-- Left: Nickname & Offline Roster -->
+        <div>
+          <label for="nickname-input" style="font-weight:900; font-size:0.85rem; text-transform:uppercase; display:block; margin-bottom:6px;">
+            Your Nickname (No Sign-Up Needed)
+          </label>
+          <div class="input-row">
+            <input id="nickname-input" class="pico-input" type="text" maxlength="24" placeholder="Enter nickname..." />
+            <button id="btn-random-name" class="btn-pico btn-gold" type="button" style="min-height:48px; padding:10px 16px; font-size:0.88rem;">
+              🎲 Random
+            </button>
+          </div>
+
+          <div style="margin-top:16px;">
+            <label for="add-player-input" style="font-weight:900; font-size:0.85rem; text-transform:uppercase; display:block; margin-bottom:6px;">
+              Offline Pass &amp; Play Players
+            </label>
+            <div class="input-row">
+              <input id="add-player-input" class="pico-input" type="text" maxlength="20" placeholder="Add friend's name..." />
+              <button id="btn-add-player" class="btn-pico btn-cobalt" type="button" style="min-height:48px; padding:10px 16px; font-size:0.88rem;">
+                + Add
+              </button>
+            </div>
+            <div id="offline-roster" class="player-chips"></div>
+          </div>
+        </div>
+
+        <!-- Right: Online Room Codes -->
+        <div>
+          <label style="font-weight:900; font-size:0.85rem; text-transform:uppercase; display:block; margin-bottom:6px;">
+            Online Room Codes (Android + Web Sync)
+          </label>
+          <div class="input-row" style="margin-bottom:10px;">
+            <input id="room-code-input" class="pico-input room-code-input" type="text" maxlength="4" placeholder="ABCD" />
+            <button id="btn-join-room" class="btn-pico btn-violet" type="button" style="min-height:48px; padding:10px 18px; font-size:0.88rem;">
+              Join Room
+            </button>
+            <button id="btn-create-room" class="btn-pico btn-lime" type="button" style="min-height:48px; padding:10px 18px; font-size:0.88rem;">
+              Create Room
+            </button>
+          </div>
+          <div id="online-status-bar" class="status-bar">
+            <span><span id="online-dot" class="dot offline"></span><span id="online-status-text">Ready for Offline Play · Silent Guest Auth on Room Join</span></span>
+            <button id="btn-leave-room" class="icon-pill-btn hidden" type="button">Leave Room</button>
+          </div>
+          <div id="online-roster" class="player-chips"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active Game Stage (Shown when a mode is launched) -->
+    <section id="game-stage" class="card stage-overlay">
+      <div class="stage-header">
+        <div>
+          <span id="stage-mode-badge" class="stage-badge" style="background:var(--pico-gold); color:#2B1C00;">
+            🎉 Truth or Dare
+          </span>
+          <span id="stage-session-tag" style="margin-left:8px; font-weight:800; font-size:0.85rem; color:var(--text-muted);">
+            Offline Pass &amp; Play
+          </span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="btn-stage-share" class="icon-pill-btn hidden" type="button">📋 Copy Room Code</button>
+          <button id="btn-stage-close" class="icon-pill-btn" type="button">✕ Back to Modes</button>
+        </div>
+      </div>
+
+      <!-- Turn / Player Indicator -->
+      <div id="stage-turn-bar" class="player-chips"></div>
+
+      <!-- Dynamic Interactive Game Content -->
+      <div id="stage-body"></div>
+    </section>
+
+    <!-- 20-Mode Showcase -->
+    <section id="modes-section" class="card">
+      <h2 class="section-heading">🎯 Choose Any of the 20 Party Modes</h2>
+      <p class="section-sub">
+        Tap any mode to launch it right in your browser—no downloads or accounts required.
+      </p>
+
+      <div id="mode-filters" class="filter-row">
+        <button class="filter-pill active" data-filter="all" type="button">All 20 Modes</button>
+        <button class="filter-pill" data-filter="classic" type="button">Classic Party &amp; Talk</button>
+        <button class="filter-pill" data-filter="word" type="button">Word &amp; Clue</button>
+        <button class="filter-pill" data-filter="deduction" type="button">Social Deduction &amp; Draw</button>
+        <button class="filter-pill" data-filter="action" type="button">Action &amp; Motion</button>
+      </div>
+
+      <div id="modes-grid" class="modes-grid"></div>
+    </section>
+
+    <!-- 1-Tap Device Setup Instructions -->
+    <section class="card">
+      <h2 class="section-heading">📱 1-Tap Setup on Any Device</h2>
+      <p class="section-sub">Play in any browser right now, or save Deep Game to your home screen like a native app.</p>
+
+      <div class="install-grid">
+        <div class="install-box">
+          <h4>🤖 Android (Native APK)</h4>
+          <ol>
+            <li>Tap <strong>Download Android APK (Latest)</strong> above.</li>
+            <li>Open the downloaded <code>Deep-Game-v*.apk</code> file.</li>
+            <li>Allow "Install from this browser" if prompted, then tap <strong>Install</strong>.</li>
+            <li>Enjoy full offline ML Kit Vision, sensors &amp; hotspot multiplayer!</li>
+          </ol>
+        </div>
+
+        <div class="install-box">
+          <h4>🍎 iPhone &amp; iPad (Safari)</h4>
+          <ol>
+            <li>Open this page in <strong>Safari</strong>.</li>
+            <li>Tap the <strong>Share</strong> button (square with up arrow).</li>
+            <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+            <li>Launch <strong>Deep Game</strong> full-screen anytime—no App Store needed!</li>
+          </ol>
+        </div>
+
+        <div class="install-box">
+          <h4>💻 Windows, Mac &amp; Chromebook</h4>
+          <ol>
+            <li>Open this link in Chrome, Edge, Safari, or Firefox.</li>
+            <li>Optionally click the <strong>Install</strong> icon in your browser address bar.</li>
+            <li>Host an Online Room on your laptop TV screen while friends join from their phones!</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Deep Game · Picoboom Party Suite ·
+    <a href="https://github.com/LeandSensei/Deep-Game" target="_blank" rel="noopener">GitHub Repo</a> ·
+    <a href="https://github.com/LeandSensei/Deep-Game/releases/latest" target="_blank" rel="noopener">Latest Android APK</a>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

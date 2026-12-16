@@ -11,6 +11,8 @@
 [![Offline AI](https://img.shields.io/badge/Offline%20AI-ML%20Kit%20Vision%20%26%20Sensors-FF0055?style=for-the-badge)](https://github.com/LeandSensei/Deep-Game)
 [![Latest Release](https://img.shields.io/github/v/release/LeandSensei/Deep-Game?style=for-the-badge&label=Latest%20APK&color=FFD200)](https://github.com/LeandSensei/Deep-Game/releases/latest)
 
+> **🌐 [Play Free in Browser Now (All Devices)](https://leandsensei.github.io/Deep-Game/)** — Zero login, zero sign-up! Works on iPhone, iPad, Android, Windows, Mac & Chromebook.
+>
 > **⬇️ [Download Latest APK](https://github.com/LeandSensei/Deep-Game/releases/latest)** — Grab the ready-to-install Android APK directly from GitHub Releases (100% offline-ready, no cloud AI or internet required).
 
 </div>
