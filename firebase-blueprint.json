@@ -1,0 +1,255 @@
+{
+  "entities": {
+    "MultiplayerRoom": {
+      "title": "MultiplayerRoom",
+      "description": "Public lobby and synchronized board state for an Online Room session (4-letter room code). Contains no PII or secret player roles.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "4-character uppercase alphanumeric join code matching document ID."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase UID of the room host."
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Display nickname of the room host."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Selected MainGameMode enum name."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["LOBBY", "PLAYING", "ENDED"],
+          "description": "Lifecycle status of the online room."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 12) of joined player UIDs."
+        },
+        "roster": {
+          "type": "array",
+          "description": "Public display roster entries mirrored by host (uid, name, avatarSeed, ready)."
+        },
+        "stateSeq": {
+          "type": "integer",
+          "description": "Monotonically increasing state version counter."
+        },
+        "publicState": {
+          "type": "object",
+          "description": "Native map containing public game phase, round, scores, and non-secret board state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when room was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when room was updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "hostName",
+        "mode",
+        "status",
+        "memberUids",
+        "roster",
+        "stateSeq",
+        "publicState",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Player membership and readiness record inside a multiplayer room.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Authenticated user UID matching document ID."
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room ID."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Denormalized host UID for rule evaluation."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "In-game player nickname chosen in lobby."
+        },
+        "avatarSeed": {
+          "type": "integer",
+          "description": "Color/icon seed for avatar styling."
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "Whether the player is ready in the lobby."
+        },
+        "connected": {
+          "type": "boolean",
+          "description": "Whether the player is currently active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on join (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "uid",
+        "roomId",
+        "hostUid",
+        "displayName",
+        "avatarSeed",
+        "ready",
+        "connected",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivatePlayerView": {
+      "title": "PrivatePlayerView",
+      "description": "Host-authored secret slice readable strictly by the owning target player or host (secret roles, keywords, prompts).",
+      "type": "object",
+      "properties": {
+        "targetUid": {
+          "type": "string",
+          "description": "Recipient player UID matching document ID."
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room ID."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Host UID who writes this private slice."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Selected MainGameMode enum name."
+        },
+        "stateSeq": {
+          "type": "integer",
+          "description": "Monotonically increasing state version counter."
+        },
+        "privateData": {
+          "type": "object",
+          "description": "Native map containing only this player's private role, keywords, prompts, or hand."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "targetUid",
+        "roomId",
+        "hostUid",
+        "mode",
+        "stateSeq",
+        "privateData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayerAction": {
+      "title": "RoomPlayerAction",
+      "description": "Signed client action (clue, vote, night pick, drawing strokes, guess) submitted to the host.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "description": "Authenticated sender UID."
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room ID."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Denormalized host UID for queue queries."
+        },
+        "actionType": {
+          "type": "string",
+          "description": "Action identifier processed by host engine."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Native map containing action arguments."
+        },
+        "processed": {
+          "type": "boolean",
+          "description": "Whether the host engine has processed this action."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "senderUid",
+        "roomId",
+        "hostUid",
+        "actionType",
+        "payload",
+        "processed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/MultiplayerRoom"
+      },
+      "description": "Active multiplayer rooms keyed by 4-letter join code."
+    },
+    "/rooms/{roomId}/players/{playerUid}": {
+      "schema": {
+        "$ref": "#/entities/RoomPlayer"
+      },
+      "description": "Players joined in a room."
+    },
+    "/rooms/{roomId}/privateViews/{targetUid}": {
+      "schema": {
+        "$ref": "#/entities/PrivatePlayerView"
+      },
+      "description": "Per-player secret role/card/prompt slices strictly isolated to targetUid and hostUid."
+    },
+    "/rooms/{roomId}/actions/{actionId}": {
+      "schema": {
+        "$ref": "#/entities/RoomPlayerAction"
+      },
+      "description": "Client-to-host action queue processed by the authoritative host phone."
+    }
+  }
+}
