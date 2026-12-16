@@ -70,7 +70,7 @@ All refereeing runs **100% on-device** with zero network calls:
 - **Voice (`OfflineVoiceReferee`)**: Android `SpeechRecognizer` (`EXTRA_PREFER_OFFLINE = true`) with live RMS audio level bar and instant tap-to-buzz fallback.
 - **Word & Clue (`WordClueReferee`)**: Lightweight English/Taglish prefix/suffix stemming, Soundex-style phonetic signatures, Levenshtein edit distance, and substring root checks.
 - **Drawing (`DrawingIntegrityReferee`)**: Evaluates normalized canvas `DrawStroke` paths for blank canvases, tiny scribbles, horizontal glyph rows (letters/numbers), and stroke budgets.
-- **Multiplayer**: Supports single-device Pass & Play, zero-internet **Local Hotspot / WebRTC**, and optional **Firebase Firestore** online rooms.
+- **Multiplayer**: 100% offline — supports single-device **Pass & Play** and zero-internet **Hotspot / Local Wi-Fi** (direct TCP LAN socket sync with 1 QR scan).
 
 ---
 
@@ -90,8 +90,7 @@ All refereeing runs **100% on-device** with zero network calls:
    git clone https://github.com/LeandSensei/Deep-Game.git
    cd Deep-Game
    ```
-2. Place your `google-services.json` in `app/google-services.json` (if using Firebase online rooms; offline modes build with the fallback config).
-3. Build the debug APK (requires JDK 17+ / Android Studio JBR):
+2. Build the debug APK (requires JDK 17+ / Android Studio JBR; 100% offline-only):
    ```powershell
    $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
    .\gradlew.bat assembleDebug

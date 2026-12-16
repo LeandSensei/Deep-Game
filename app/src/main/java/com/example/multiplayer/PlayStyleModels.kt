@@ -13,14 +13,9 @@ enum class PlayStyle(
         badge = "PASS & PLAY"
     ),
     LOCAL_HOTSPOT(
-        title = "LOCAL HOTSPOT (OFFLINE MULTI-PHONE)",
-        subtitle = "Connect phones over Wi-Fi hotspot via QR — zero internet",
-        badge = "HOTSPOT P2P"
-    ),
-    ONLINE_ROOM(
-        title = "ONLINE ROOM (4-LETTER CODE)",
-        subtitle = "Internet multiplayer with 4-letter code (uses Google Sign-In)",
-        badge = "ONLINE CODE"
+        title = "HOTSPOT / LOCAL WI-FI",
+        subtitle = "Connect phones directly over Wi-Fi hotspot via 1 QR scan — zero internet",
+        badge = "HOTSPOT LAN"
     )
 }
 
@@ -63,8 +58,9 @@ data class UnifiedMultiplayerSnapshot(
     val stateSeq: Long = 0L,
     val errorMessage: String? = null,
     val activeOfferCode: String? = null,
-    val activeOfferSlotId: String? = null,
-    val activeAnswerCode: String? = null,
+    val hostIp: String = "",
+    val hostPort: Int = 8989,
+    val suggestedGatewayIp: String = "192.168.43.1",
     val isCreatingHandshake: Boolean = false
 )
 

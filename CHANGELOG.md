@@ -2,6 +2,12 @@
 
 All notable changes to **Deep Game** are documented in this file.
 
+## [v1.0.2] - 2026-12-16
+### Changed
+- **100% Offline-Only**: Stripped all Online / Firebase Auth & Firestore multiplayer flows so Deep Game runs purely offline via **Pass & Play** and **Hotspot / Local Wi-Fi**.
+- **Direct TCP LAN Sync (`LanHostServer` & `LanGuestClient`)**: Replaced the two-step WebRTC QR handshake with a direct TCP `ServerSocket` (`8989` with fallback) and persistent guest socket with auto-reconnect, `SYNC` recovery, and single-QR (`deepgame://<ip>:<port>/<roomCode>`) or IP + 4-letter code join.
+- **Updated Web Hub (`docs/`)**: Removed online room dependencies so the browser hub is 100% offline-only.
+
 ## [v1.0.1] - 2026-12-16
 ### Changed
 - Renamed repository, documentation, and release APK artifact naming to **Deep Game** (`Deep-Game-v1.0.1.apk`).

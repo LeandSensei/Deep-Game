@@ -1,48 +1,7 @@
 // =========================================================================
 // DEEP GAME — UNIVERSAL WEB APP & DOWNLOAD HUB
-// Zero-Login · Offline Pass-and-Play · Online Room Sync (Firestore)
+// 100% Offline-Only · Zero Login · Pass-and-Play
 // =========================================================================
-
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  onSnapshot,
-  arrayUnion,
-  serverTimestamp
-} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-
-// Public Firebase client configuration mirrored from app/google-services.json & firebase_applet_config.xml
-const FIREBASE_CONFIG = {
-  apiKey: ['AIzaSyAGp4j7N1RbaYd', 'SaazPK2YDPgrAix82s2U'].join(''),
-  authDomain: 'gen-lang-client-0699270328.firebaseapp.com',
-  projectId: 'gen-lang-client-0699270328',
-  storageBucket: 'gen-lang-client-0699270328.firebasestorage.app',
-  messagingSenderId: '810028755611',
-  appId: '1:810028755611:android:cad47242b034c9743e343e'
-};
-const FIRESTORE_DB_ID = 'ai-studio-android-deepgame-205c2fef-21c7-4d5e-b5ed-6e8f773b0c4b';
-
-let fbApp = null;
-let fbAuth = null;
-let fbDb = null;
-
-function initFirebaseLazy() {
-  if (fbApp) return true;
-  try {
-    fbApp = initializeApp(FIREBASE_CONFIG);
-    fbAuth = getAuth(fbApp);
-    fbDb = getFirestore(fbApp, FIRESTORE_DB_ID);
-    return true;
-  } catch (err) {
-    console.warn('Firebase init skipped (offline fallback):', err);
-    return false;
-  }
-}
 
 // =========================================================================
 // 20 DEEP GAME MODES & CURATED STARTER DECKS
@@ -252,13 +211,6 @@ const els = {
   addPlayerInput: document.getElementById('add-player-input'),
   btnAddPlayer: document.getElementById('btn-add-player'),
   offlineRoster: document.getElementById('offline-roster'),
-  roomCodeInput: document.getElementById('room-code-input'),
-  btnJoinRoom: document.getElementById('btn-join-room'),
-  btnCreateRoom: document.getElementById('btn-create-room'),
-  btnLeaveRoom: document.getElementById('btn-leave-room'),
-  onlineDot: document.getElementById('online-dot'),
-  onlineStatusText: document.getElementById('online-status-text'),
-  onlineRoster: document.getElementById('online-roster'),
   modesGrid: document.getElementById('modes-grid'),
   modeFilters: document.getElementById('mode-filters'),
   stage: document.getElementById('game-stage'),
@@ -267,7 +219,6 @@ const els = {
   stageTurnBar: document.getElementById('stage-turn-bar'),
   stageBody: document.getElementById('stage-body'),
   btnStageClose: document.getElementById('btn-stage-close'),
-  btnStageShare: document.getElementById('btn-stage-share'),
   btnSound: document.getElementById('btn-sound'),
   soundLabel: document.getElementById('sound-label'),
   btnTheme: document.getElementById('btn-theme'),
@@ -330,187 +281,7 @@ function renderModesGrid() {
 }
 
 // =========================================================================
-// ONLINE ROOMS (SILENT ANONYMOUS AUTH + FIRESTORE SYNC)
-// =========================================================================
-function setOnlineStatus(kind, msg) {
-  els.onlineDot.className = `dot ${kind === 'online' ? '' : kind === 'error' ? 'error' : 'offline'}`;
-  els.onlineStatusText.textContent = msg;
-}
-
-async function ensureAnonymousAuth() {
-  if (!initFirebaseLazy()) {
-    throw new Error('Firebase SDK unavailable offline');
-  }
-  if (fbAuth.currentUser) {
-    state.uid = fbAuth.currentUser.uid;
-    return state.uid;
-  }
-  const cred = await signInAnonymously(fbAuth);
-  state.uid = cred.user.uid;
-  return state.uid;
-}
-
-function generateFourLetterCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
-}
-
-async function createOnlineRoom() {
-  setOnlineStatus('offline', 'Connecting anonymously (zero login)...');
-  try {
-    const uid = await ensureAnonymousAuth();
-    const cleanName = (els.nickname.value || state.nickname).trim().slice(0, 24) || 'Host';
-    const modeId = state.activeMode || 'TRUTH_OR_DARE';
-    let code = '';
-    for (let i = 0; i < 5; i++) {
-      const candidate = generateFourLetterCode();
-      const roomRef = doc(fbDb, 'rooms', candidate);
-      const existing = await getDoc(roomRef);
-      if (!existing.exists()) {
-        code = candidate;
-        const rosterEntry = {
-          uid,
-          name: cleanName,
-          avatarSeed: Math.floor(Math.random() * 8),
-          ready: true,
-          isHost: true
-        };
-        await setDoc(roomRef, {
-          roomCode: code,
-          hostUid: uid,
-          hostName: cleanName,
-          mode: modeId,
-          status: 'LOBBY',
-          memberUids: [uid],
-          roster: [rosterEntry],
-          stateSeq: 1,
-          publicState: { phase: 'LOBBY' },
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        await setDoc(doc(fbDb, 'rooms', code, 'players', uid), {
-          uid,
-          roomId: code,
-          hostUid: uid,
-          displayName: cleanName,
-          avatarSeed: rosterEntry.avatarSeed,
-          ready: true,
-          connected: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        break;
-      }
-    }
-    if (!code) throw new Error('Could not allocate room code');
-    subscribeToRoom(code);
-  } catch (err) {
-    console.error(err);
-    setOnlineStatus('error', `Online room unavailable (${err.message}). Use Offline Pass & Play!`);
-  }
-}
-
-async function joinOnlineRoom() {
-  const raw = (els.roomCodeInput.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (raw.length !== 4) {
-    setOnlineStatus('error', 'Enter a 4-letter/digit room code (e.g. ABCD).');
-    return;
-  }
-  setOnlineStatus('offline', `Joining room ${raw} as guest...`);
-  try {
-    const uid = await ensureAnonymousAuth();
-    const cleanName = (els.nickname.value || state.nickname).trim().slice(0, 24) || 'Player';
-    const roomRef = doc(fbDb, 'rooms', raw);
-    const snap = await getDoc(roomRef);
-    if (!snap.exists()) {
-      setOnlineStatus('error', `Room ${raw} not found.`);
-      return;
-    }
-    const data = snap.data();
-    if (data.status !== 'LOBBY' && data.status !== 'PLAYING') {
-      setOnlineStatus('error', `Room ${raw} has ended.`);
-      return;
-    }
-    await updateDoc(roomRef, {
-      memberUids: arrayUnion(uid),
-      updatedAt: serverTimestamp()
-    });
-    await setDoc(doc(fbDb, 'rooms', raw, 'players', uid), {
-      uid,
-      roomId: raw,
-      hostUid: data.hostUid,
-      displayName: cleanName,
-      avatarSeed: Math.floor(Math.random() * 8),
-      ready: true,
-      connected: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    }, { merge: true });
-    subscribeToRoom(raw);
-  } catch (err) {
-    console.error(err);
-    setOnlineStatus('error', `Could not join ${raw}: ${err.message}`);
-  }
-}
-
-function subscribeToRoom(code) {
-  if (state.roomUnsub) state.roomUnsub();
-  state.roomCode = code;
-  els.btnLeaveRoom.classList.remove('hidden');
-  els.btnStageShare.classList.remove('hidden');
-  setOnlineStatus('online', `Connected to Room ${code} (Guest Auth)`);
-
-  const roomRef = doc(fbDb, 'rooms', code);
-  state.roomUnsub = onSnapshot(roomRef, (snap) => {
-    if (!snap.exists()) {
-      leaveOnlineRoom();
-      return;
-    }
-    const data = snap.data();
-    state.roomData = data;
-    state.roomHostUid = data.hostUid;
-
-    // Render online roster chips
-    const roster = Array.isArray(data.roster) ? data.roster : [];
-    els.onlineRoster.innerHTML = '';
-    roster.forEach(p => {
-      const chip = document.createElement('span');
-      chip.className = 'player-chip';
-      chip.textContent = `${p.isHost ? '👑 ' : ''}${p.name || 'Player'}`;
-      els.onlineRoster.appendChild(chip);
-    });
-
-    if (data.mode && data.mode !== state.activeMode) {
-      launchMode(data.mode, true);
-    } else if (state.activeMode) {
-      renderStageTurnBar();
-    }
-  });
-
-  if (!state.activeMode) {
-    launchMode('TRUTH_OR_DARE', true);
-  }
-}
-
-function leaveOnlineRoom() {
-  if (state.roomUnsub) {
-    state.roomUnsub();
-    state.roomUnsub = null;
-  }
-  state.roomCode = null;
-  state.roomData = null;
-  state.roomHostUid = null;
-  els.onlineRoster.innerHTML = '';
-  els.btnLeaveRoom.classList.add('hidden');
-  els.btnStageShare.classList.add('hidden');
-  setOnlineStatus('offline', 'Ready for Offline Play · Silent Guest Auth on Room Join');
-  if (state.activeMode) renderStageTurnBar();
-}
-
-// =========================================================================
-// INTERACTIVE GAME STAGE ENGINE (ALL 20 MODES)
+// INTERACTIVE GAME STAGE ENGINE (ALL 20 MODES, 100% OFFLINE)
 // =========================================================================
 function clearActiveTimer() {
   if (state.timerInterval) {
@@ -555,7 +326,7 @@ function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function launchMode(modeId, fromRoomSync = false) {
+function launchMode(modeId) {
   clearActiveTimer();
   state.activeMode = modeId;
   const mode = MODES.find(m => m.id === modeId) || MODES[0];
@@ -565,15 +336,6 @@ function launchMode(modeId, fromRoomSync = false) {
   els.stageModeBadge.style.background = mode.color;
   els.stageModeBadge.style.color = mode.darkInk ? '#0E0E12' : '#FFFFFF';
   renderStageTurnBar();
-
-  // If hosting an online room and user switched mode locally, sync mode to Firestore
-  if (!fromRoomSync && state.roomCode && state.uid && state.roomHostUid === state.uid && fbDb) {
-    updateDoc(doc(fbDb, 'rooms', state.roomCode), {
-      mode: modeId,
-      status: 'PLAYING',
-      updatedAt: serverTimestamp()
-    }).catch(() => {});
-  }
 
   renderModeStage(mode);
   els.stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -962,23 +724,10 @@ els.addPlayerInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') els.btnAddPlayer.click();
 });
 
-els.btnCreateRoom.addEventListener('click', () => { playSfx('pop'); createOnlineRoom(); });
-els.btnJoinRoom.addEventListener('click', () => { playSfx('pop'); joinOnlineRoom(); });
-els.btnLeaveRoom.addEventListener('click', () => { playSfx('pop'); leaveOnlineRoom(); });
-
 els.btnStageClose.addEventListener('click', () => {
   clearActiveTimer();
   els.stage.classList.remove('active');
   state.activeMode = null;
-});
-
-els.btnStageShare.addEventListener('click', async () => {
-  if (!state.roomCode) return;
-  try {
-    await navigator.clipboard.writeText(state.roomCode);
-    els.btnStageShare.textContent = `✅ Copied ${state.roomCode}!`;
-    setTimeout(() => { els.btnStageShare.textContent = '📋 Copy Room Code'; }, 2000);
-  } catch (_) {}
 });
 
 els.modeFilters.querySelectorAll('.filter-pill').forEach(btn => {

@@ -189,7 +189,6 @@ fun DeepGameApp(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val extStatusMessage by extViewModel.statusMessage.collectAsStateWithLifecycle()
     val mpSnapshot by mpViewModel.snapshot.collectAsStateWithLifecycle()
-    val mpAuthUser by mpViewModel.authUser.collectAsStateWithLifecycle()
     val mpBanner by mpViewModel.statusBanner.collectAsStateWithLifecycle()
 
     val reducedMotion = rememberSystemReducedMotion(settings.reducedMotionEnabled)
@@ -555,7 +554,6 @@ fun DeepGameApp(
                 )
                 PlayStyleSelectorScreen(
                     mode = selectedMode,
-                    authUser = mpAuthUser,
                     hapticsEnabled = settings.hapticsEnabled,
                     joinOnlyMode = false,
                     multiOnlyMode = selectedMode.playTier() == PlayRoutingTier.MULTI_ONLY || forceMultiForVariant,
@@ -593,20 +591,7 @@ fun DeepGameApp(
                         viewModel.selectMode(pickedMode)
                         mpViewModel.startHotspotGuestJoin(pickedMode, guestName)
                         navController.navigate(Routes.MULTIPLAYER_LOBBY)
-                    },
-                    onHostOnline = { hostName ->
-                        mpViewModel.createOnlineRoom(selectedMode, hostName)
-                        navController.navigate(Routes.MULTIPLAYER_LOBBY)
-                    },
-                    onJoinOnline = { pickedMode, roomCode, guestName ->
-                        viewModel.selectMode(pickedMode)
-                        mpViewModel.prepareOnlineGuestJoin(pickedMode, guestName)
-                        if (!roomCode.isNullOrBlank()) {
-                            mpViewModel.joinOnlineRoom(roomCode, guestName)
-                        }
-                        navController.navigate(Routes.MULTIPLAYER_LOBBY)
-                    },
-                    onAuthBanner = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                    }
                 )
             }
 
@@ -614,7 +599,6 @@ fun DeepGameApp(
             composable(Routes.JOIN_ROOM_SELECT) {
                 PlayStyleSelectorScreen(
                     mode = selectedMode,
-                    authUser = mpAuthUser,
                     hapticsEnabled = settings.hapticsEnabled,
                     joinOnlyMode = true,
                     onBack = { navController.popBackStack() },
@@ -624,17 +608,7 @@ fun DeepGameApp(
                         viewModel.selectMode(pickedMode)
                         mpViewModel.startHotspotGuestJoin(pickedMode, guestName)
                         navController.navigate(Routes.MULTIPLAYER_LOBBY)
-                    },
-                    onHostOnline = {},
-                    onJoinOnline = { pickedMode, roomCode, guestName ->
-                        viewModel.selectMode(pickedMode)
-                        mpViewModel.prepareOnlineGuestJoin(pickedMode, guestName)
-                        if (!roomCode.isNullOrBlank()) {
-                            mpViewModel.joinOnlineRoom(roomCode, guestName)
-                        }
-                        navController.navigate(Routes.MULTIPLAYER_LOBBY)
-                    },
-                    onAuthBanner = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                    }
                 )
             }
 
@@ -661,7 +635,6 @@ fun DeepGameApp(
                 }
                 MultiplayerLobbyScreen(
                     snapshot = mpSnapshot,
-                    authUser = mpAuthUser,
                     hapticsEnabled = settings.hapticsEnabled,
                     onUpdateDisplayName = { mpViewModel.updateDisplayName(it) },
                     onSelectGuestMode = if (!mpSnapshot.isHost && mpSnapshot.roomCode.isBlank()) {
@@ -670,10 +643,8 @@ fun DeepGameApp(
                             mpViewModel.updateGuestPendingMode(pickedMode)
                         }
                     } else null,
-                    onJoinOnlineRoom = { code, name -> mpViewModel.joinOnlineRoom(code, name) },
-                    onAcceptHostOfferAsGuest = { offer, name -> mpViewModel.acceptHostOfferAsGuest(offer, name) },
-                    onAcceptGuestAnswerOnHost = { answer -> mpViewModel.acceptGuestAnswerOnHost(answer) },
-                    onRefreshHotspotInvite = { mpViewModel.generateFreshHotspotInvite() },
+                    onConnectGuestByQr = { rawQr, name -> mpViewModel.connectGuestByQr(rawQr, name) },
+                    onConnectGuestManual = { ip, port, code, name -> mpViewModel.connectGuestToLanHost(ip, port, code, name) },
                     onRemovePlayer = { mpViewModel.removePlayerFromLobby(it) },
                     onStartGame = {
                         mpViewModel.startMultiPhoneGame(

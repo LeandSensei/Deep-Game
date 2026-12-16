@@ -12,8 +12,8 @@ import com.example.data.PartyPackMode
 import com.example.data.PartyRepository
 import com.example.data.PlayerEntity
 import com.example.data.SpectrumPairEntity
-import com.example.multiplayer.FirestoreRoomRepository
-import com.example.multiplayer.HotspotWebRtcManager
+import com.example.multiplayer.LanGuestClient
+import com.example.multiplayer.LanHostServer
 import com.example.multiplayer.MultiPhoneProjectionBundle
 import com.example.multiplayer.MultiPhoneProjectionEngine
 import com.example.multiplayer.PlayStyle
@@ -22,23 +22,15 @@ import com.example.multiplayer.QrAndHandshakeCodec
 import com.example.multiplayer.RemotePlayerInfo
 import com.example.multiplayer.RoomConnectionStatus
 import com.example.multiplayer.UnifiedMultiplayerSnapshot
-import com.example.multiplayer.authStateFlow
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
@@ -47,23 +39,19 @@ import kotlin.random.Random
 class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val localRepo = PartyRepository.getInstance(application)
-    private val firestoreRepo = FirestoreRoomRepository(application)
-    private val hotspotManager = HotspotWebRtcManager(application)
+    private val lanHost = LanHostServer()
+    private val lanGuest = LanGuestClient(application)
 
     private val localDeviceUid = "dev_${UUID.randomUUID().toString().take(8)}"
-    private val hostPublishMutex = Mutex()
-    private val processedActionIds = HashSet<String>()
 
     private val _snapshot = MutableStateFlow(
         UnifiedMultiplayerSnapshot(
             myPlayerId = localDeviceUid,
-            myDisplayName = "Player"
+            myDisplayName = "Player",
+            suggestedGatewayIp = lanGuest.suggestGatewayIp()
         )
     )
     val snapshot: StateFlow<UnifiedMultiplayerSnapshot> = _snapshot.asStateFlow()
-
-    private val _authUser = MutableStateFlow(Firebase.auth.currentUser)
-    val authUser: StateFlow<FirebaseUser?> = _authUser.asStateFlow()
 
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
@@ -96,38 +84,24 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
     private var hostInsider: InsiderSessionState? = null
 
     private var stateSequence: Long = 1L
-    private val createdPrivateViewUids = mutableSetOf<String>()
-    private var firestoreListenersJob: Job? = null
     private var hotspotPeersJob: Job? = null
     private var hotspotActionsJob: Job? = null
     private var hotspotClientJob: Job? = null
+    private var hotspotClientErrJob: Job? = null
     private var monikersTimerJob: Job? = null
     private var comedyGodTimerJob: Job? = null
     private var insiderMpTimerJob: Job? = null
-    private var authListenerJob: Job? = null
-
-    init {
-        authListenerJob = viewModelScope.launch {
-            Firebase.auth.authStateFlow().collect { user ->
-                _authUser.value = user
-                val snap = _snapshot.value
-                if (snap.playStyle == PlayStyle.ONLINE_ROOM && user == null && snap.status != RoomConnectionStatus.IDLE) {
-                    teardownSessionInternal()
-                }
-            }
-        }
-    }
 
     override fun onCleared() {
-        authListenerJob?.cancel()
         monikersTimerJob?.cancel()
         comedyGodTimerJob?.cancel()
         insiderMpTimerJob?.cancel()
-        firestoreListenersJob?.cancel()
         hotspotPeersJob?.cancel()
         hotspotActionsJob?.cancel()
         hotspotClientJob?.cancel()
-        hotspotManager.closeAll()
+        hotspotClientErrJob?.cancel()
+        lanHost.stop()
+        lanGuest.disconnect()
         super.onCleared()
     }
 
@@ -146,7 +120,7 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
     }
 
     // =========================================================================
-    // HOTSPOT P2P HOST & JOIN FLOW (OFFLINE, ZERO INTERNET, ZERO AUTH)
+    // DIRECT TCP HOTSPOT / LOCAL WI-FI HOST & JOIN FLOW (100% OFFLINE)
     // =========================================================================
 
     fun startHotspotHostLobby(mode: MainGameMode, hostName: String) {
@@ -170,46 +144,35 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
             mode = mode,
             status = RoomConnectionStatus.LOBBY,
             roster = listOf(hostPlayer),
-            stateSeq = 1L
+            stateSeq = 1L,
+            isCreatingHandshake = true
         )
-        attachHostHotspotCollectors()
-        generateFreshHotspotInvite()
-    }
-
-    fun generateFreshHotspotInvite() {
-        val snap = _snapshot.value
-        if (snap.playStyle != PlayStyle.LOCAL_HOTSPOT || !snap.isHost) return
-        _snapshot.update { it.copy(isCreatingHandshake = true, activeOfferCode = null) }
+        attachHostLanCollectors()
         viewModelScope.launch {
-            val res = hotspotManager.createHostInviteOffer(
-                roomCode = snap.roomCode,
-                hostName = snap.myDisplayName.ifBlank { "Host" },
-                hostId = snap.myPlayerId,
-                mode = snap.mode
+            val res = lanHost.start(
+                roomCode = code,
+                hostName = cleanHost,
+                hostId = localDeviceUid,
+                mode = mode
             )
-            res.onSuccess { (slotId, encodedOffer) ->
+            res.onSuccess { info ->
                 _snapshot.update {
                     it.copy(
                         isCreatingHandshake = false,
-                        activeOfferCode = encodedOffer,
-                        activeOfferSlotId = slotId
+                        hostIp = info.hostIp,
+                        hostPort = info.port,
+                        activeOfferCode = info.qrPayload
                     )
                 }
             }.onFailure { err ->
-                _snapshot.update { it.copy(isCreatingHandshake = false) }
-                _statusBanner.value = err.message ?: "Failed creating Hotspot Invite QR"
-            }
-        }
-    }
-
-    fun acceptGuestAnswerOnHost(rawAnswerCode: String) {
-        viewModelScope.launch {
-            val res = hotspotManager.acceptGuestAnswer(rawAnswerCode)
-            res.onSuccess { guest ->
-                _statusBanner.value = "${guest.name} joined! Generating next invite..."
-                generateFreshHotspotInvite()
-            }.onFailure { err ->
-                _statusBanner.value = err.message ?: "Invalid Guest Answer code"
+                _snapshot.update {
+                    it.copy(
+                        isCreatingHandshake = false,
+                        status = RoomConnectionStatus.ERROR,
+                        errorMessage = err.message ?: "Failed to start local TCP server"
+                    )
+                }
+                _statusBanner.value = err.message ?: "Failed to start local TCP server"
             }
         }
     }
@@ -217,6 +180,7 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
     fun startHotspotGuestJoin(mode: MainGameMode, guestName: String) {
         teardownSessionInternal()
         val cleanName = guestName.trim().ifBlank { "Player" }
+        val gwIp = lanGuest.suggestGatewayIp()
         _snapshot.value = UnifiedMultiplayerSnapshot(
             playStyle = PlayStyle.LOCAL_HOTSPOT,
             isHost = false,
@@ -224,44 +188,66 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
             myPlayerId = localDeviceUid,
             myDisplayName = cleanName,
             mode = mode,
+            suggestedGatewayIp = gwIp,
+            hostIp = gwIp,
+            hostPort = 8989,
             status = RoomConnectionStatus.CONNECTING
         )
     }
 
-    fun acceptHostOfferAsGuest(rawOfferCode: String, guestName: String) {
-        val cleanName = guestName.trim().ifBlank { "Player" }
-        _snapshot.update { it.copy(isCreatingHandshake = true, myDisplayName = cleanName) }
-        viewModelScope.launch {
-            val res = hotspotManager.acceptHostOfferAndCreateAnswer(
-                rawOfferCode = rawOfferCode,
-                guestName = cleanName,
-                guestId = localDeviceUid
+    fun connectGuestByQr(rawQr: String, guestName: String) {
+        val decoded = QrAndHandshakeCodec.decodeLanInviteQr(rawQr)
+        decoded.onSuccess { payload ->
+            connectGuestToLanHost(
+                hostIp = payload.hostIp,
+                port = payload.port,
+                roomCode = payload.roomCode,
+                guestName = guestName
             )
-            res.onSuccess { (offer, answerCode) ->
-                val mode = enumValues<MainGameMode>().firstOrNull { it.name == offer.mode }
-                    ?: _snapshot.value.mode
-                _snapshot.update {
-                    it.copy(
-                        isCreatingHandshake = false,
-                        roomCode = offer.roomCode,
-                        hostUid = offer.senderId,
-                        mode = mode,
-                        activeAnswerCode = answerCode,
-                        status = RoomConnectionStatus.LOBBY
-                    )
-                }
-                attachGuestHotspotCollector()
-            }.onFailure { err ->
-                _snapshot.update { it.copy(isCreatingHandshake = false) }
-                _statusBanner.value = err.message ?: "Could not read Host Invite QR"
-            }
+        }.onFailure { err ->
+            _statusBanner.value = err.message ?: "Invalid Deep Game QR code"
         }
     }
 
-    private fun attachHostHotspotCollectors() {
+    fun connectGuestToLanHost(
+        hostIp: String,
+        port: Int = 8989,
+        roomCode: String,
+        guestName: String
+    ) {
+        val cleanName = guestName.trim().ifBlank { "Player" }.take(24)
+        val cleanCode = QrAndHandshakeCodec.normalizeRoomCode(roomCode)
+        val cleanIp = hostIp.trim()
+        if (cleanIp.isBlank() || cleanCode.length != 4) {
+            _statusBanner.value = "Enter Host IP and 4-letter Room Code"
+            return
+        }
+        _snapshot.update {
+            it.copy(
+                playStyle = PlayStyle.LOCAL_HOTSPOT,
+                isHost = false,
+                myDisplayName = cleanName,
+                hostIp = cleanIp,
+                hostPort = port,
+                roomCode = cleanCode,
+                isCreatingHandshake = true,
+                status = RoomConnectionStatus.CONNECTING
+            )
+        }
+        attachGuestLanCollectors()
+        lanGuest.connect(
+            hostIp = cleanIp,
+            port = port,
+            roomCode = cleanCode,
+            guestName = cleanName,
+            guestId = localDeviceUid
+        )
+    }
+
+    private fun attachHostLanCollectors() {
         hotspotPeersJob?.cancel()
         hotspotPeersJob = viewModelScope.launch {
-            hotspotManager.connectedPeers.collect { peers ->
+            lanHost.connectedPeers.collect { peers ->
                 val snap = _snapshot.value
                 val hostPlayer = RemotePlayerInfo(
                     uid = snap.myPlayerId,
@@ -273,7 +259,7 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
                 val fullRoster = listOf(hostPlayer) + peers
                 _snapshot.update { it.copy(roster = fullRoster) }
                 if (snap.status == RoomConnectionStatus.LOBBY) {
-                    hotspotManager.broadcastHostState(
+                    lanHost.broadcastState(
                         stateSeq = ++stateSequence,
                         status = "LOBBY",
                         mode = snap.mode,
@@ -281,23 +267,23 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
                         hostName = snap.myDisplayName.ifBlank { "Host" },
                         roster = fullRoster,
                         publicData = emptyMap(),
-                        privateViewsByUid = emptyMap()
+                        privateByUid = emptyMap()
                     )
                 }
             }
         }
         hotspotActionsJob?.cancel()
         hotspotActionsJob = viewModelScope.launch {
-            hotspotManager.incomingActions.collect { action ->
+            lanHost.incomingActions.collect { action ->
                 handleHostAction(action)
             }
         }
     }
 
-    private fun attachGuestHotspotCollector() {
+    private fun attachGuestLanCollectors() {
         hotspotClientJob?.cancel()
         hotspotClientJob = viewModelScope.launch {
-            hotspotManager.clientStateFrames.collect { frame ->
+            lanGuest.clientStateFrames.collect { frame ->
                 if (frame != null) {
                     val roomStatus = when (frame.status) {
                         "PLAYING" -> RoomConnectionStatus.PLAYING
@@ -306,6 +292,7 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
                     }
                     _snapshot.update {
                         it.copy(
+                            isCreatingHandshake = false,
                             status = roomStatus,
                             mode = frame.mode,
                             roomCode = frame.roomCode,
@@ -313,265 +300,36 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
                             publicData = frame.publicData,
                             privateData = frame.privateData,
                             stateSeq = frame.stateSeq,
-                            activeAnswerCode = if (roomStatus == RoomConnectionStatus.PLAYING) null else it.activeAnswerCode
+                            errorMessage = null
                         )
                     }
                 }
             }
         }
-    }
-
-    // =========================================================================
-    // ONLINE ROOM HOST & JOIN FLOW (FIREBASE FIRESTORE + GOOGLE SIGN-IN)
-    // =========================================================================
-
-    fun createOnlineRoom(mode: MainGameMode, hostName: String) {
-        val user = Firebase.auth.currentUser
-        if (user == null) {
-            _statusBanner.value = "Sign in with Google first to host an Online Room"
-            return
-        }
-        teardownSessionInternal()
-        val cleanName = hostName.trim().ifBlank { user.displayName ?: "Host" }.take(24)
-        _snapshot.value = UnifiedMultiplayerSnapshot(
-            playStyle = PlayStyle.ONLINE_ROOM,
-            isHost = true,
-            hostUid = user.uid,
-            myPlayerId = user.uid,
-            myDisplayName = cleanName,
-            mode = mode,
-            status = RoomConnectionStatus.CONNECTING
-        )
-        viewModelScope.launch {
-            val res = firestoreRepo.createRoom(
-                hostName = cleanName,
-                mode = mode,
-                avatarSeed = abs(user.uid.hashCode())
-            )
-            res.onSuccess { code ->
-                _snapshot.update {
-                    it.copy(
-                        roomCode = code,
-                        status = RoomConnectionStatus.LOBBY,
-                        roster = listOf(
-                            RemotePlayerInfo(
-                                uid = user.uid,
-                                name = cleanName,
-                                avatarSeed = abs(user.uid.hashCode()),
-                                ready = true,
-                                isHost = true
-                            )
-                        )
-                    )
+        hotspotClientErrJob?.cancel()
+        hotspotClientErrJob = viewModelScope.launch {
+            lanGuest.connectionError.collect { err ->
+                if (!err.isNullOrBlank()) {
+                    _snapshot.update { it.copy(isCreatingHandshake = false, errorMessage = err) }
+                    _statusBanner.value = err
                 }
-                startOnlineHostListeners(code, user.uid)
-            }.onFailure { err ->
-                _snapshot.update {
-                    it.copy(
-                        status = RoomConnectionStatus.ERROR,
-                        errorMessage = err.localizedMessage ?: "Failed to create room"
-                    )
-                }
-                _statusBanner.value = err.localizedMessage ?: "Failed to create room"
             }
         }
-    }
-
-    fun prepareOnlineGuestJoin(mode: MainGameMode, guestName: String) {
-        val user = Firebase.auth.currentUser
-        teardownSessionInternal()
-        val cleanName = guestName.trim().ifBlank { user?.displayName ?: "Player" }.take(24)
-        _snapshot.value = UnifiedMultiplayerSnapshot(
-            playStyle = PlayStyle.ONLINE_ROOM,
-            isHost = false,
-            roomCode = "",
-            myPlayerId = user?.uid ?: localDeviceUid,
-            myDisplayName = cleanName,
-            mode = mode,
-            status = RoomConnectionStatus.IDLE
-        )
     }
 
     fun updateGuestPendingMode(mode: MainGameMode) {
         _snapshot.update { it.copy(mode = mode) }
     }
 
-    fun joinOnlineRoom(rawCode: String, displayName: String) {
-        val user = Firebase.auth.currentUser
-        if (user == null) {
-            _statusBanner.value = "Sign in with Google first to join an Online Room"
-            return
-        }
-        val currentMode = _snapshot.value.mode
-        val cleanName = displayName.trim().ifBlank { user.displayName ?: "Player" }.take(24)
-        teardownSessionInternal()
-        _snapshot.value = UnifiedMultiplayerSnapshot(
-            playStyle = PlayStyle.ONLINE_ROOM,
-            isHost = false,
-            myPlayerId = user.uid,
-            myDisplayName = cleanName,
-            mode = currentMode,
-            status = RoomConnectionStatus.CONNECTING
-        )
-        viewModelScope.launch {
-            val res = firestoreRepo.joinRoom(
-                rawCode = rawCode,
-                displayName = cleanName,
-                avatarSeed = abs(user.uid.hashCode())
-            )
-            res.onSuccess { code ->
-                _snapshot.update { it.copy(roomCode = code, status = RoomConnectionStatus.LOBBY) }
-                startOnlineGuestListeners(code, user.uid)
-            }.onFailure { err ->
-                _snapshot.update {
-                    it.copy(
-                        status = RoomConnectionStatus.ERROR,
-                        errorMessage = err.localizedMessage ?: "Could not join room"
-                    )
-                }
-                _statusBanner.value = err.localizedMessage ?: "Could not join room"
-            }
-        }
-    }
-
-    private fun startOnlineHostListeners(roomCode: String, hostUid: String) {
-        firestoreListenersJob?.cancel()
-        firestoreListenersJob = viewModelScope.launch {
-            launch {
-                firestoreRepo.observeHostPlayers(roomCode, hostUid)
-                    .catch { err ->
-                        _statusBanner.value = err.localizedMessage ?: "Lobby sync error"
-                    }
-                    .collect { joinedPlayers ->
-                        val snap = _snapshot.value
-                        val hostPlayer = RemotePlayerInfo(
-                            uid = hostUid,
-                            name = snap.myDisplayName.ifBlank { "Host" },
-                            avatarSeed = abs(hostUid.hashCode()),
-                            ready = true,
-                            isHost = true
-                        )
-                        val combined = (listOf(hostPlayer) + joinedPlayers.filter { it.uid != hostUid })
-                            .distinctBy { it.uid }
-                        _snapshot.update { it.copy(roster = combined) }
-                        if (snap.status == RoomConnectionStatus.LOBBY) {
-                            hostPublishMutex.withLock {
-                                firestoreRepo.publishHostState(
-                                    roomCode = roomCode,
-                                    mode = snap.mode,
-                                    status = "LOBBY",
-                                    roster = combined,
-                                    memberUids = combined.map { it.uid },
-                                    stateSeq = ++stateSequence,
-                                    publicState = mapOf("phase" to "LOBBY"),
-                                    privateViewsByUid = emptyMap(),
-                                    createdPrivateViewUids = createdPrivateViewUids
-                                )
-                            }
-                        }
-                    }
-            }
-            launch {
-                firestoreRepo.observePendingActions(roomCode, hostUid)
-                    .catch { err ->
-                        _statusBanner.value = err.localizedMessage ?: "Action listener error"
-                    }
-                    .collect { pending ->
-                        val fresh = pending.filter { (id, _) -> processedActionIds.add(id) }
-                        if (fresh.isNotEmpty()) {
-                            val ids = fresh.map { it.first }
-                            fresh.forEach { (_, envelope) -> handleHostAction(envelope) }
-                            val ackResult = firestoreRepo.markActionsProcessed(roomCode, ids)
-                            if (ackResult.isFailure) {
-                                processedActionIds.removeAll(ids.toSet())
-                            }
-                        }
-                    }
-            }
-        }
-    }
-
-    private fun startOnlineGuestListeners(roomCode: String, guestUid: String) {
-        firestoreListenersJob?.cancel()
-        firestoreListenersJob = viewModelScope.launch {
-            launch {
-                firestoreRepo.observeRoom(roomCode)
-                    .catch { err ->
-                        _statusBanner.value = err.localizedMessage ?: "Room sync error"
-                    }
-                    .collect { room ->
-                        if (room != null) {
-                            val roomStatus = when (room.status) {
-                                "PLAYING" -> RoomConnectionStatus.PLAYING
-                                "ENDED" -> RoomConnectionStatus.ENDED
-                                else -> RoomConnectionStatus.LOBBY
-                            }
-                            _snapshot.update { current ->
-                                if (roomStatus != RoomConnectionStatus.ENDED && room.stateSeq < current.stateSeq) {
-                                    current
-                                } else {
-                                    current.copy(
-                                        hostUid = room.hostUid,
-                                        mode = room.mode,
-                                        status = roomStatus,
-                                        roster = room.roster,
-                                        publicData = room.publicState,
-                                        stateSeq = room.stateSeq
-                                    )
-                                }
-                            }
-                        }
-                    }
-            }
-            launch {
-                firestoreRepo.observePrivateView(roomCode, guestUid)
-                    .catch { err ->
-                        if (err is CancellationException) throw err
-                        val fsErr = err as? com.google.firebase.firestore.FirebaseFirestoreException
-                        if (fsErr?.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                            _statusBanner.value = err.localizedMessage ?: "Private view sync error"
-                        }
-                    }
-                    .collect { priv ->
-                        if (priv.isNotEmpty()) {
-                            _snapshot.update { it.copy(privateData = priv) }
-                        }
-                    }
-            }
-        }
-    }
-
     fun removePlayerFromLobby(uid: String) {
         val snap = _snapshot.value
         if (!snap.isHost || uid == snap.myPlayerId) return
-        if (snap.playStyle == PlayStyle.LOCAL_HOTSPOT) {
-            hotspotManager.removePeer(uid)
-        } else {
-            _snapshot.update { s -> s.copy(roster = s.roster.filter { it.uid != uid }) }
-            if (snap.playStyle == PlayStyle.ONLINE_ROOM && snap.roomCode.length == 4) {
-                viewModelScope.launch {
-                    firestoreRepo.disconnectPlayer(snap.roomCode, uid)
-                }
-            }
-        }
+        lanHost.removePeer(uid)
     }
 
     fun leaveOrEndRoom() {
-        val snap = _snapshot.value
-        val wasOnlineHost = snap.playStyle == PlayStyle.ONLINE_ROOM && snap.isHost && snap.roomCode.length == 4
-        val wasOnlineGuest = snap.playStyle == PlayStyle.ONLINE_ROOM && !snap.isHost &&
-            snap.roomCode.length == 4 && snap.myPlayerId.isNotBlank()
-        val codeToEnd = snap.roomCode
-        val guestUid = snap.myPlayerId
         viewModelScope.launch {
             withContext(NonCancellable) {
-                firestoreListenersJob?.cancel()
-                firestoreListenersJob = null
-                if (wasOnlineHost) {
-                    firestoreRepo.endRoom(codeToEnd)
-                } else if (wasOnlineGuest) {
-                    firestoreRepo.disconnectPlayer(codeToEnd, guestUid)
-                }
                 teardownSessionInternal()
             }
         }
@@ -584,17 +342,16 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
         comedyGodTimerJob = null
         insiderMpTimerJob?.cancel()
         insiderMpTimerJob = null
-        firestoreListenersJob?.cancel()
-        firestoreListenersJob = null
         hotspotPeersJob?.cancel()
         hotspotPeersJob = null
-        processedActionIds.clear()
         hotspotActionsJob?.cancel()
         hotspotActionsJob = null
         hotspotClientJob?.cancel()
         hotspotClientJob = null
-        hotspotManager.closeAll()
-        createdPrivateViewUids.clear()
+        hotspotClientErrJob?.cancel()
+        hotspotClientErrJob = null
+        lanHost.stop()
+        lanGuest.disconnect()
         hostJustOne = null
         hostCouncil = null
         hostCouncilRoleAcks.clear()
@@ -617,8 +374,9 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
             UnifiedMultiplayerSnapshot(
                 playStyle = PlayStyle.SINGLE_PHONE,
                 isHost = true,
-                myPlayerId = Firebase.auth.currentUser?.uid ?: localDeviceUid,
-                myDisplayName = it.myDisplayName
+                myPlayerId = localDeviceUid,
+                myDisplayName = it.myDisplayName,
+                suggestedGatewayIp = lanGuest.suggestGatewayIp()
             )
         }
     }
@@ -910,25 +668,8 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
         )
         if (snap.isHost) {
             handleHostAction(envelope)
-        } else {
-            when (snap.playStyle) {
-                PlayStyle.LOCAL_HOTSPOT -> {
-                    hotspotManager.sendClientAction(envelope)
-                }
-                PlayStyle.ONLINE_ROOM -> {
-                    if (snap.roomCode.length == 4 && snap.hostUid.isNotBlank()) {
-                        viewModelScope.launch {
-                            firestoreRepo.sendClientAction(
-                                roomCode = snap.roomCode,
-                                hostUid = snap.hostUid,
-                                actionType = actionType,
-                                payload = envelope.payload
-                            )
-                        }
-                    }
-                }
-                PlayStyle.SINGLE_PHONE -> Unit
-            }
+        } else if (snap.playStyle == PlayStyle.LOCAL_HOTSPOT) {
+            lanGuest.sendAction(envelope)
         }
     }
 
@@ -1701,37 +1442,17 @@ class MultiplayerCoordinatorViewModel(application: Application) : AndroidViewMod
             )
         }
 
-        when (snap.playStyle) {
-            PlayStyle.LOCAL_HOTSPOT -> {
-                hotspotManager.broadcastHostState(
-                    stateSeq = nextSeq,
-                    status = status,
-                    mode = snap.mode,
-                    roomCode = snap.roomCode,
-                    hostName = snap.myDisplayName.ifBlank { "Host" },
-                    roster = snap.roster,
-                    publicData = bundle.publicState,
-                    privateViewsByUid = bundle.privateByUid
-                )
-            }
-            PlayStyle.ONLINE_ROOM -> {
-                viewModelScope.launch {
-                    hostPublishMutex.withLock {
-                        firestoreRepo.publishHostState(
-                            roomCode = snap.roomCode,
-                            mode = snap.mode,
-                            status = status,
-                            roster = snap.roster,
-                            memberUids = snap.roster.map { it.uid },
-                            stateSeq = nextSeq,
-                            publicState = bundle.publicState,
-                            privateViewsByUid = bundle.privateByUid,
-                            createdPrivateViewUids = createdPrivateViewUids
-                        )
-                    }
-                }
-            }
-            PlayStyle.SINGLE_PHONE -> Unit
+        if (snap.playStyle == PlayStyle.LOCAL_HOTSPOT) {
+            lanHost.broadcastState(
+                stateSeq = nextSeq,
+                status = status,
+                mode = snap.mode,
+                roomCode = snap.roomCode,
+                hostName = snap.myDisplayName.ifBlank { "Host" },
+                roster = snap.roster,
+                publicData = bundle.publicState,
+                privateByUid = bundle.privateByUid
+            )
         }
     }
 }
